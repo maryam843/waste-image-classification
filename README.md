@@ -1,4 +1,4 @@
-# Waste image classification
+# Waste Image Classification
 [![CI](https://github.com/maryam843/waste-image-classification/actions/workflows/ci.yml/badge.svg)](https://github.com/maryam843/waste-image-classification/actions/workflows/ci.yml)
 
 A PyTorch comparison of my original fully connected network, a small CNN and a frozen ResNet-18 for sorting photos of

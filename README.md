@@ -1,64 +1,40 @@
 # Waste Image Classification
 [![CI](https://github.com/maryam843/waste-image-classification/actions/workflows/ci.yml/badge.svg)](https://github.com/maryam843/waste-image-classification/actions/workflows/ci.yml)
 
-A PyTorch comparison of my original fully connected network, a small CNN and a frozen ResNet-18 for sorting photos of
-glass, metal, paper and plastic, using a leakage-safe protocol and Grad-CAM heat maps.
+Sorting recyclables by hand is slow, and a photo-based sorter is only useful if it is accurate. This project compares three neural networks that sort photos of glass, metal, paper and plastic, and uses Grad-CAM heat maps to show what each one looks at.
 
 ## Key results
 
-- **Frozen ResNet-18:** 0.843 +/- 0.007 test accuracy (macro F1 0.841 +/- 0.007) on 298 TrashNet test photos, against
-  0.510 for logistic regression on pixels and 0.299 for always guessing the majority class.
-- **SmallCNN vs fully connected network:** the SmallCNN (389,924 parameters) scores 0.780 +/- 0.005, the fully connected
-  network (77,237,380 parameters) scores 0.664 +/- 0.012. The CNN wins on every seed, and an exact McNemar test on the
-  same test photos finds the gap significant on all 3 seeds.
-- **ResNet-18 vs SmallCNN is only borderline:** the same McNemar test finds that gap significant on 2 of 3 seeds, not on
-  the third, so the ResNet-18 lead is not a firm result.
-- All numbers: mean +/- sd over 3 seeds, one full run on a T4 GPU in Google Colab, saved in `results/results.json`.
-
-## Demo and visual
-
-**Live demo:** [Hugging Face Space](https://huggingface.co/spaces/Maryamdafc/waste-image-classification) (Gradio).
-Upload a JPEG or PNG photo of one item and get the top 3 classes with a Grad-CAM heat map. The demo model is the
-ResNet-18 from seed 0, picked by the highest validation macro F1 (recorded under `demo_model` in `results/results.json`).
+- **Transfer learning works best:** a frozen ResNet-18 reaches 0.843 test accuracy, against 0.510 for a simple pixel baseline.
+- **A small CNN beats a much bigger fully connected network:** 0.780 against 0.664, with about 200 times fewer parameters.
+- **Live demo:** upload a photo on [Hugging Face](https://huggingface.co/spaces/Maryamdafc/waste-image-classification) and see the top 3 classes with a heat map.
 
 ![Grad-CAM heat maps from the SmallCNN and the frozen ResNet-18 on six TrashNet test photos](figures/gradcam.png)
 
-Red areas raised the predicted class score. The ResNet-18 tends to look at the object; the SmallCNN sometimes uses edges.
-
-**Tools:** Python, PyTorch, torchvision, scikit-learn, NumPy, Pillow, Matplotlib, Gradio, Hugging Face Spaces, Google Colab, pytest, GitHub Actions
+**Tools:** Python, PyTorch, torchvision, scikit-learn, Matplotlib, Gradio, Hugging Face Spaces, Google Colab, pytest, GitHub Actions
 
 ## Data
 
-- **Source:** [TrashNet](https://github.com/garythung/trashnet) by Gary Thung and Mindy Yang, MIT licence.
-- **Size:** the `dataset-resized.zip` file (42.8 MB, 512x384 JPEG photos). Of its 6 classes, 4 are used: glass, metal,
-  paper and plastic (1,987 photos). Cardboard and trash are left out.
-- **Cleaning:** every photo is hashed. Three photos appear twice under different labels (for example the same file in
-  `glass/` and `plastic/`), so all 6 copies are dropped, leaving 1,981 photos.
-- **Split:** stratified 70/15/15 on unique image hashes with seed 42: 1,386 train, 297 validation, 298 test. The split is
-  committed as a CSV of hashes and labels only, no images: [`data_split/trashnet_split.csv`](data_split/trashnet_split.csv).
-- **Not in this repo:** the images belong to the TrashNet authors and are not redistributed here (figures show a few test
-  photos with the citation below).
-- **How to get it:** `python -m waste_cls.cli prepare-data` downloads the zip from the TrashNet repository at a pinned
-  commit, checks its SHA-256 and fails if the rebuilt split differs from the committed CSV.
+- **Source:** [TrashNet](https://github.com/garythung/trashnet) by Gary Thung and Mindy Yang (MIT licence), 4 of its 6 classes.
+- Exact duplicate photos with conflicting labels are removed, and the train, validation and test split is committed as image hashes only.
+- The images are not in this repo; `python -m waste_cls.cli prepare-data` downloads them.
 
 ## Approach
 
-1. **Fixed data:** pinned TrashNet download, hash-based de-duplication and a committed split, the same on every run.
-2. **Same input for every network:** photos resized to 224x224 and normalised with ImageNet statistics.
-3. **Baselines first:** majority class, and logistic regression on 64x64 pixels with C chosen on validation, to see what
-   a network has to beat.
-4. **Three networks:** my original fully connected network [512,256,128] with BatchNorm and Dropout, unchanged; a
-   SmallCNN with 4 conv blocks trained from scratch with light augmentation; and an ImageNet ResNet-18 with a frozen
-   backbone and a new linear head (2,052 trainable parameters).
-5. **Validation-only choices:** Adam (learning rate 1e-3), ReduceLROnPlateau, early stopping and the saved checkpoint
-   all use validation macro F1. `train_model()` does not accept a test loader, and tests check this.
-6. **Scoring:** 3 seeds per network, each trained model scored on the test set once; 95 % Wilson intervals and
-   exact McNemar tests (`scripts/mcnemar.py`) on the shared test photos.
-7. **Explanations:** Grad-CAM for the SmallCNN and the ResNet-18, plus galleries of misclassified test photos.
+1. Fixed the data: pinned download, de-duplication and a committed split, the same on every run.
+2. Set simple baselines first: majority class and logistic regression on pixels.
+3. Trained three networks: my original fully connected network, a small CNN from scratch and a frozen ResNet-18.
+4. Made every choice on the validation set; each model is scored on the test set once, over 3 seeds.
+5. Explained the predictions with Grad-CAM and galleries of wrong predictions.
 
-Design choices and the reason for each are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+## Limitations
 
-## Results
+- Trained on studio photos of single items, so it is not reliable on real bins or cluttered photos.
+- The test set is small, and the ResNet-18 lead over the small CNN is borderline.
+- The ResNet-18 backbone is frozen; fine-tuning was not tested.
+
+<details>
+<summary>Full results</summary>
 
 <!-- RESULTS:START -->
 | Model | Test accuracy | Test macro F1 | 95 % Wilson CI for accuracy | Parameters (trainable) | Train time per run |
@@ -74,26 +50,11 @@ Test set: 298 images. Networks: mean +/- sd over seeds 0, 1, 2. GPU: Tesla T4. S
 Run environment (recorded in results.json): Python 3.13.15, torch 2.11.0+cu128, torchvision 0.26.0+cu128.
 <!-- RESULTS:END -->
 
-The table is generated from `results/results.json` and checked in CI by `scripts/check_readme_claims.py`. The DNN row
-is my original fully connected network. 99.8 % of its parameters sit in the first layer, because flattening a 224x224
-photo gives 150,528 inputs. The executed notebook is
-[`notebooks/waste_classification_executed.ipynb`](notebooks/waste_classification_executed.ipynb). More figures are in
-[`figures/`](figures/): learning curves, confusion matrices, a results bar chart and misclassified photos per model.
+Checked in CI by `scripts/check_readme_claims.py`. More figures are in [`figures/`](figures/).
 
-## Limitations
-
-- Trained on TrashNet studio photos (single item, plain background); not reliable on real bins or cluttered photos.
-  Only 4 materials are covered.
-- 298 test photos leave a few points of uncertainty, and the ResNet-18 vs SmallCNN gap is borderline. De-duplication
-  uses exact hashes only, so about 7 test photos have a near-identical twin in train or validation.
-- The comparison is not fully matched: augmentation is on for the two CNNs and off for the fully connected network, and
-  the SmallCNN's best epoch was close to the 40-epoch cap on every seed, so it was probably still improving.
-- The ResNet-18 backbone is frozen (only the head is trained); fine-tuning is not tested. The reported run used Colab's
-  Python and PyTorch versions, not the pinned versions CI tests on, and GPU runs can differ slightly between repeats.
+</details>
 
 ## How to run
-
-Local setup, tests and a smoke run on tiny synthetic images (CPU; the smoke run itself takes about 10 s):
 
 <!-- readme-commands -->
 ```bash
@@ -108,23 +69,7 @@ python scripts/pii_scan.py
 python scripts/check_readme_claims.py
 ```
 
-Tests and lint as CI runs them:
-
-```bash
-ruff check .
-python -m pytest --cov --cov-report=term-missing --cov-fail-under=85
-```
-
-Full run (download TrashNet, train all models, write results, figures and the demo model; use a GPU):
-
-```bash
-python -m waste_cls.cli prepare-data
-python -m waste_cls.cli run --config full --out results --figures figures --export exports/demo_model.pt
-python -m waste_cls.cli predict --model exports/demo_model.pt --image photo.jpg --cam cam.png
-```
-
-`predict` prints the top 3 classes for one photo and saves a Grad-CAM image. The same full run is a notebook:
-[open `notebooks/waste_classification.ipynb` in Google Colab](https://colab.research.google.com/github/maryam843/waste-image-classification/blob/main/notebooks/waste_classification.ipynb), choose a T4 GPU runtime and run all cells.
+Full run on a GPU: [open the notebook in Google Colab](https://colab.research.google.com/github/maryam843/waste-image-classification/blob/main/notebooks/waste_classification.ipynb), choose a T4 runtime and run all cells.
 
 ## Repo structure
 
